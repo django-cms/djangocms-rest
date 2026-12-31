@@ -11,6 +11,19 @@ from rest_framework.request import Request
 from djangocms_rest.views_base import BaseAPIView
 
 
+def can_view_page(user, page: Page) -> bool:
+    """
+    Check whether the user may read the page through the API.
+
+    django CMS' ``user_can_view_page`` only covers view restrictions. The page's
+    ``login_required`` flag is enforced by ``cms.views.details`` and hence needs
+    to be checked separately here.
+    """
+    if page.login_required and not user.is_authenticated:
+        return False
+    return user_can_view_page(user, page)
+
+
 class IsAllowedLanguage(BasePermission):
     """
     Check whether the provided language is allowed for a given site.
@@ -49,7 +62,7 @@ class CanViewPage(IsAllowedLanguage):
         if isinstance(obj, Page):
             if not super().has_permission(request, view):
                 raise NotFound()
-            return user_can_view_page(request.user, obj)
+            return can_view_page(request.user, obj)
         return False
 
 
@@ -63,6 +76,6 @@ class CanViewPageContent(IsAllowedLanguage):
         # Check if the object is a PageContent instance and enforce page view permission
         """
         if isinstance(obj, PageContent):
-            if not user_can_view_page(request.user, obj.page):
+            if not can_view_page(request.user, obj.page):
                 raise NotFound()
         return True

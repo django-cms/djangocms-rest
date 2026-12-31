@@ -8,7 +8,6 @@ from django.utils.functional import lazy
 
 from cms.models import Page, PageContent, Placeholder
 from cms.utils.conf import get_languages
-from cms.utils.page_permissions import user_can_view_page
 from menus.menu_pool import menu_pool
 from menus.templatetags.menu_tags import ShowBreadcrumb, ShowMenu, ShowSubMenu
 
@@ -18,7 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangocms_rest.permissions import CanViewPage, IsAllowedPublicLanguage
+from djangocms_rest.permissions import CanViewPage, IsAllowedPublicLanguage, can_view_page
 from djangocms_rest.schemas import (
     extend_page_detail_schema,
     extend_page_search_schema,
@@ -91,7 +90,7 @@ class PageListView(BaseListAPIView):
             pages = [
                 getattr(page, self.content_getter)(language, fallback=True)
                 for page in qs
-                if user_can_view_page(self.request.user, page)
+                if can_view_page(self.request.user, page)
                 and getattr(page, self.content_getter)(language, fallback=True)
             ]
 
@@ -111,7 +110,14 @@ class PageSearchView(PageListView):
         if not self.search_term:
             return PageContent.objects.none()
         qs = Page.objects.search(self.search_term, language=self.language, current_site_only=False).on_site(self.site)
-        return PageContent.objects.filter(page__in=qs).distinct()
+
+        # Filter out pages which require login
+        if self.request.user.is_anonymous:
+            qs = qs.filter(login_required=False)
+
+        # Filter out pages the user is not allowed to view
+        visible_pages = [page.pk for page in qs.distinct() if can_view_page(self.request.user, page)]
+        return PageContent.objects.filter(page__in=visible_pages).distinct()
 
 
 class PageTreeListView(BaseAPIView):
@@ -130,7 +136,7 @@ class PageTreeListView(BaseAPIView):
             pages = [
                 getattr(page, self.content_getter)(language, fallback=True)
                 for page in qs
-                if user_can_view_page(self.request.user, page)
+                if can_view_page(self.request.user, page)
                 and getattr(page, self.content_getter)(language, fallback=True)
             ]
 
@@ -215,7 +221,7 @@ class PlaceholderDetailView(BaseAPIView):
             # For now, we only check pages
             if isinstance(source, PageContent):
                 # If the object is a PageContent, check the page view permission
-                if not user_can_view_page(request.user, source.page):
+                if not can_view_page(request.user, source.page):
                     raise NotFound()
 
         self.check_object_permissions(request, placeholder)
