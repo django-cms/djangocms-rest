@@ -2,6 +2,22 @@
 Changelog
 =========
 
+1.3.1 (31-12-2026)
+==================
+
+**Security release.** All users who use ``login_required`` pages or page view
+restrictions are advised to upgrade.
+
+* fix: Enforce a page's ``login_required`` flag in the API (CWE-862, missing
+  authorization). Anonymous users could read the full content of login-required
+  pages through the page detail and placeholder endpoints. The page search endpoint
+  additionally listed title, path and metadata of login-required and view-restricted
+  pages. All page endpoints now apply the same check.
+
+Thanks to Vishal Belbase for reporting this issue privately to
+security@django-cms.org and for providing a proof of concept and a suggested fix.
+
+
 1.3.0 (12-08-2026)
 ==================
 
